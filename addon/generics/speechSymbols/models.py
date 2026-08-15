@@ -62,8 +62,9 @@ class SpeechSymbols(object):
 		"""
 		self.fileName = os.path.join(base_path, fileName)
 		if not os.path.exists(self.fileName):
-			with codecs.open(self.fileName, 'w', encoding='utf-8') as f:
-				f.write("")
+			# No empty file is written on start-up; it is created lazily by
+			# save() (e.g. from the symbol pronunciation dialog) when needed.
+			return
 		with codecs.open(self.fileName, "r", "utf_8_sig", errors="replace") as f:
 			handler = self._loadSymbol
 			for line in f:

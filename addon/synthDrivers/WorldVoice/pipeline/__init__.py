@@ -619,15 +619,22 @@ def inject_punctuation_pause(
 			yield item
 			return
 		parts = list(_split_punctuation_segments(item, regex))
+		# has_following_text[i] is True when some non-blank text segment
+		# follows parts[i]. Precomputed in one backward pass (O(n)) instead of
+		# scanning the remaining suffix for every punctuation segment (O(n^2)).
+		has_following_text = [False] * len(parts)
+		following = False
+		for index in range(len(parts) - 1, -1, -1):
+			has_following_text[index] = following
+			kind, value = parts[index]
+			if kind == "text" and value.strip():
+				following = True
 		for index, (kind, value) in enumerate(parts):
 			if kind == "text":
 				yield value
 				continue
 			yield value
-			if any(
-				pkind == "text" and pvalue.strip()
-				for pkind, pvalue in parts[index + 1:]
-			):
+			if has_following_text[index]:
 				yield pause_cmd
 		# The item ends with a punctuation mark (its last significant
 		# character is a configured one); pause before the next text item.

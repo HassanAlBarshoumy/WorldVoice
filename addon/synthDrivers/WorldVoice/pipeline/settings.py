@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable
 
 import config
@@ -51,7 +51,49 @@ PUNCTUATION_WAIT_UNIT_MS = 5
 # global wait factor.
 PAIR_WAIT_UNIT_MS = 5
 
+# Effective-settings cache. get_effective_pipeline_settings is consulted
+# several times per spoken utterance (once per pipeline filter), and each call
+# used to re-read the whole pipeline section and every runtime synth attribute.
+# The cache stores the single most recently computed result together with a
+# key that fingerprints every input it depends on:
+#   * the identity of the synth (name + object id),
+#   * the identity of the pipeline config section (so a replaced section is a
+#     different key),
+#   * the raw values of every pipeline config key (so direct config edits and
+#     NVDA profile switches are picked up without any explicit notification),
+#   * a monotonically increasing epoch bumped by every writer function below
+#     and by the driver setters, which covers runtime synth attributes that are
+#     changed through apply_pipeline_settings_to_synth without touching config.
+# On a hit a shallow copy is returned, so callers can never observe mutations
+# of the cached instance.
 _last_scope_application: tuple[str, str] | None = None
+_settings_epoch = 0
+_effective_settings_cache: tuple | None = None
+
+
+def invalidate_pipeline_settings_cache() -> None:
+	"""Force get_effective_pipeline_settings to recompute its result."""
+	global _settings_epoch, _effective_settings_cache
+	_settings_epoch += 1
+	_effective_settings_cache = None
+
+
+def _settings_fingerprint(section: Any) -> tuple:
+	return tuple(
+		section.get(key, DEFAULT_PIPELINE_SETTINGS[key])
+		for key in PIPELINE_CONFIG_KEYS
+	)
+
+
+def _effective_cache_key(synth: Any, conf: Any) -> tuple:
+	pipeline = _pipeline_section(conf)
+	return (
+		getattr(synth, "name", None),
+		id(synth),
+		id(pipeline),
+		_settings_fingerprint(pipeline),
+		_settings_epoch,
+	)
 
 
 @dataclass
@@ -137,6 +179,7 @@ def save_pipeline_settings(settings: PipelineSettings, conf: Any = config.conf) 
 	pipeline = _pipeline_section(conf)
 	for key in PIPELINE_CONFIG_KEYS:
 		pipeline[key] = getattr(settings, key)
+	invalidate_pipeline_settings_cache()
 
 
 def _runtime_value(synth: Any, public_name: str, private_name: str, fallback: Any) -> Any:
@@ -147,13 +190,7 @@ def _runtime_value(synth: Any, public_name: str, private_name: str, fallback: An
 	return fallback
 
 
-def get_effective_pipeline_settings(synth: Any | None = None, conf: Any = config.conf) -> PipelineSettings:
-	if synth is None:
-		try:
-			synth = getSynth()
-		except Exception:
-			synth = None
-
+def _compute_effective_pipeline_settings(synth: Any, conf: Any) -> PipelineSettings:
 	settings = load_pipeline_settings(conf)
 	if getattr(synth, "name", None) != "WorldVoice":
 		if settings.scope != "all":
@@ -223,6 +260,23 @@ def get_effective_pipeline_settings(synth: Any | None = None, conf: Any = config
 	)
 
 
+def get_effective_pipeline_settings(synth: Any | None = None, conf: Any = config.conf) -> PipelineSettings:
+	global _effective_settings_cache
+	if synth is None:
+		try:
+			synth = getSynth()
+		except Exception:
+			synth = None
+
+	key = _effective_cache_key(synth, conf)
+	cached = _effective_settings_cache
+	if cached is not None and cached[0] == key:
+		return replace(cached[1])
+	settings = _compute_effective_pipeline_settings(synth, conf)
+	_effective_settings_cache = (key, settings)
+	return replace(settings)
+
+
 def apply_pipeline_settings_to_synth(synth: Any, settings: PipelineSettings) -> None:
 	synth.cni = settings.ignore_comma_between_number
 	synth.nummod = settings.number_mode
@@ -234,6 +288,7 @@ def apply_pipeline_settings_to_synth(synth: Any, settings: PipelineSettings) -> 
 	synth.punctuationwaitfactor = settings.punctuation_wait_factor
 	synth.punctuationpauseenabled = settings.punctuation_pause_enabled
 	synth.pairwaitfactor = settings.pair_wait_factor
+	invalidate_pipeline_settings_cache()
 
 
 def apply_pipeline_settings_to_speech_config(settings: PipelineSettings, conf: Any = config.conf) -> None:
