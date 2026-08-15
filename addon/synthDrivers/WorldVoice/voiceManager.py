@@ -224,26 +224,19 @@ class VoiceManager(object):
 			instance.commit()
 
 	def onKeepEngineConsistent(self):
-		temp = defaultdict(lambda: {})
-		for key, value in config.conf["WorldVoice"]["role"].items():
-			if isinstance(value, config.AggregatedSection):
-				try:
-					temp[key]['voice'] = config.conf["WorldVoice"]["role"][key]["voice"]
-				except KeyError:
-					pass
-			else:
-				temp[key] = config.conf["WorldVoice"]["role"][key]
-
-		for localelo, data in config.conf["WorldVoice"]["role"].items():
-			if isinstance(data, config.AggregatedSection):
-				if (localelo not in self.localeToVoicesMap) or ('voice' in data and data['voice'] not in self.localeToVoicesMap[localelo]):
-					try:
-						del temp[localelo]
-					except KeyError:
-						pass
-					# log.info(f"locale {localelo} voice {data['voice']} not available")
-
-		config.conf["WorldVoice"]["role"] = temp
+		roles = config.conf["WorldVoice"]["role"]
+		# Remove locales whose stored engine/voice is no longer available.
+		# Mutates the section in place instead of rebuilding a copy of the
+		# whole role map; the outcome is identical because role sections only
+		# ever hold the 'voice' key (written by onKeepMainLocaleVoiceConsistent).
+		removed = []
+		for localelo, data in roles.items():
+			if not isinstance(data, config.AggregatedSection):
+				continue
+			if (localelo not in self.localeToVoicesMap) or ('voice' in data and data['voice'] not in self.localeToVoicesMap[localelo]):
+				removed.append(localelo)
+		for localelo in removed:
+			del roles[localelo]
 
 	def onKeepMainLocaleVoiceConsistent(self):
 		if config.conf["WorldVoice"]["autoLanguageSwitching"]["KeepMainLocaleVoiceConsistent"]:

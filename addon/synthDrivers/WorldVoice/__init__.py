@@ -34,6 +34,7 @@ from .pipeline.settings import (
 	apply_worldvoice_pipeline,
 	clear_pipeline,
 	get_effective_pipeline_settings,
+	invalidate_pipeline_settings_cache,
 	save_pipeline_settings,
 )
 from .taskManager import TaskManager
@@ -127,6 +128,10 @@ class SynthDriver(SynthDriver):
 
 	@property
 	def supportedSettings(self):
+		engine = self._voiceManager.defaultVoiceInstance.__class__
+		cached = getattr(self, "_supported_settings_cache", None)
+		if cached is not None and cached[0] is engine:
+			return list(cached[1])
 		settings = [
 			SynthDriver.VoiceSetting(),
 		]
@@ -237,7 +242,8 @@ class SynthDriver(SynthDriver):
 				minStep=1,
 			),
 		])
-		return settings
+		self._supported_settings_cache = (engine, settings)
+		return list(settings)
 
 	@property
 	def allSupportedSettings(self):
@@ -595,6 +601,7 @@ class SynthDriver(SynthDriver):
 		else:
 			filter_speechSequence.unregister(ignore_comma_between_number)
 		config.conf["WorldVoice"]["pipeline"]["ignore_comma_between_number"] = self.cni
+		invalidate_pipeline_settings_cache()
 
 	def _get_availableNumlans(self):
 		return dict(
@@ -625,6 +632,7 @@ class SynthDriver(SynthDriver):
 	def _set_nummod(self, value):
 		self._nummod = value
 		config.conf["WorldVoice"]["pipeline"]["number_mode"] = self.nummod
+		invalidate_pipeline_settings_cache()
 
 	def _get_globalwaitfactor(self):
 		return self._globalwaitfactor * 10
@@ -633,6 +641,7 @@ class SynthDriver(SynthDriver):
 		self._globalwaitfactor = value // 10
 		self._voiceManager.waitfactor = min(value // 10, 9)
 		config.conf["WorldVoice"]["pipeline"]["global_wait_factor"] = self.globalwaitfactor
+		invalidate_pipeline_settings_cache()
 
 	def _get_numberwaitfactor(self):
 		return self._numberwaitfactor
@@ -640,6 +649,7 @@ class SynthDriver(SynthDriver):
 	def _set_numberwaitfactor(self, value):
 		self._numberwaitfactor = value
 		config.conf["WorldVoice"]["pipeline"]["number_wait_factor"] = self.numberwaitfactor
+		invalidate_pipeline_settings_cache()
 
 	def _get_pairwaitfactor(self):
 		# Defensive: the attribute may not exist yet when the driver was
@@ -649,6 +659,7 @@ class SynthDriver(SynthDriver):
 	def _set_pairwaitfactor(self, value):
 		self._pairwaitfactor = value
 		config.conf["WorldVoice"]["pipeline"]["pair_wait_factor"] = self.pairwaitfactor
+		invalidate_pipeline_settings_cache()
 
 	def _get_itemwaitfactor(self):
 		return self._itemwaitfactor
@@ -661,6 +672,7 @@ class SynthDriver(SynthDriver):
 		else:
 			filter_speechSequence.unregister(item_wait_factor)
 		config.conf["WorldVoice"]["pipeline"]["item_wait_factor"] = self.itemwaitfactor
+		invalidate_pipeline_settings_cache()
 
 	def _get_sayallwaitfactor(self):
 		return self._sayallwaitfactor
@@ -668,6 +680,7 @@ class SynthDriver(SynthDriver):
 	def _set_sayallwaitfactor(self, value):
 		self._sayallwaitfactor = value
 		config.conf["WorldVoice"]["pipeline"]["sayall_wait_factor"] = self.sayallwaitfactor
+		invalidate_pipeline_settings_cache()
 
 	def _get_chinesespacewaitfactor(self):
 		return self._chinesespacewaitfactor
@@ -675,6 +688,7 @@ class SynthDriver(SynthDriver):
 	def _set_chinesespacewaitfactor(self, value):
 		self._chinesespacewaitfactor = value
 		config.conf["WorldVoice"]["pipeline"]["chinesespace_wait_factor"] = self.chinesespacewaitfactor
+		invalidate_pipeline_settings_cache()
 
 	def _get_punctuationpauseenabled(self):
 		# Defensive: the attribute may not exist yet when the driver was
@@ -684,6 +698,7 @@ class SynthDriver(SynthDriver):
 	def _set_punctuationpauseenabled(self, value):
 		self._punctuationpauseenabled = value
 		config.conf["WorldVoice"]["pipeline"]["punctuation_pause_enabled"] = self.punctuationpauseenabled
+		invalidate_pipeline_settings_cache()
 
 	def _get_punctuationwaitfactor(self):
 		# Defensive: the attribute may not exist yet when the driver was
@@ -698,6 +713,7 @@ class SynthDriver(SynthDriver):
 		else:
 			filter_speechSequence.unregister(inject_punctuation_pause)
 		config.conf["WorldVoice"]["pipeline"]["punctuation_wait_factor"] = self.punctuationwaitfactor
+		invalidate_pipeline_settings_cache()
 
 	def _getLocaleReadableName(self, locale):
 		description = languageHandler.getLanguageDescription(locale)

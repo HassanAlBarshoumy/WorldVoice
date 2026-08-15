@@ -7,7 +7,7 @@ from gui.settingsDialogs import VoiceSettingsPanel
 from logHandler import log
 import wx
 
-from .pipeline.settings import DEFAULT_PIPELINE_SETTINGS
+from .pipeline.settings import DEFAULT_PIPELINE_SETTINGS, invalidate_pipeline_settings_cache
 
 
 addonHandler.initTranslation()
@@ -65,6 +65,7 @@ class WorldVoiceVoiceSettingsPanel(VoiceSettingsPanel):
 	def onSave(self):
 		value = self.punctuationPauseCharactersEdit.GetValue().strip()
 		config.conf["WorldVoice"]["pipeline"]["punctuation_pause_characters"] = value
+		invalidate_pipeline_settings_cache()
 		super().onSave()
 
 	def createDriverSettings(self, changedSetting=None):
